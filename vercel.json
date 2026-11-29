@@ -1,6 +1,0 @@
-{
-  "functions": {
-    "api/aisweb.js": { "maxDuration": 30 },
-    "api/health.js": { "maxDuration": 10 }
-  }
-}
