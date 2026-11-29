@@ -21,7 +21,14 @@
     dewpoint:'Ponto de orvalho', pressure:'Pressão', qnh:'QNH', phenomenon:'Fenômeno',
     forecast:'Previsão', issued:'Emissão', from:'Início', to:'Fim', start:'Início', end:'Fim',
     coordinates:'Coordenadas', remarks:'Observações', remark:'Observações', category:'Categoria',
-    type:'Tipo', operation:'Operação', opr:'Operação', fir:'FIR', location:'Localização'
+    type:'Tipo', operation:'Operação', opr:'Operação', fir:'FIR', location:'Localização',
+    qcode:'Código Q', series:'Série', traffic:'Tráfego', purpose:'Finalidade', scope:'Âmbito',
+    lower:'Limite inferior', upper:'Limite superior', schedule:'Horário de atividade',
+    effective:'Início da validade', expiration:'Fim da validade', itema:'Localidade / FIR',
+    itemb:'Período de validade', itemc:'Limite inferior', itemd:'Limite superior',
+    iteme:'Texto do NOTAM', itemf:'Limite inferior', itemg:'Limite superior',
+    especie:'Espécie da carta', tipo_descr:'Descrição do tipo', nome:'Nome da carta',
+    dtpublic:'Data de publicação', arquivo:'Arquivo', link:'Documento PDF'
   };
   const labelFor = key => LABELS[String(key).replace(/[^a-z0-9]/gi,'').toLowerCase()] || String(key).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_-]/g,' ').replace(/^./,c=>c.toUpperCase());
   function createOutput(id) {
@@ -65,17 +72,30 @@
     return meta;
   }
   function decodeMetar(raw){
-    const t=raw.trim().toUpperCase(); const out=[];
-    const wind=t.match(/\b(\d{3}|VRB)(\d{2,3})(G\d{2,3})?KT\b/); if(wind)out.push(['Vento',`${wind[1]}° ${wind[2]} kt${wind[3]?` (rajadas ${wind[3].slice(1)} kt)`:''}`]);
-    const vis=t.match(/\b(9999|\d{4})\b/); if(vis)out.push(['Visibilidade',vis[1]==='9999'?'10 km ou mais':`${vis[1]} m`]);
-    const temp=t.match(/\b(M?\d{2})\/(M?\d{2})\b/); if(temp)out.push(['Temperatura',`${temp[1].replace('M','-')} °C`]),out.push(['Ponto de orvalho',`${temp[2].replace('M','-')} °C`]);
-    const q=t.match(/\bQ(\d{4})\b/); if(q)out.push(['QNH',`${q[1]} hPa`]);
-    const wx=t.match(/\b(-|\+|VC)?(MI|PR|BC|DR|BL|SH|TS|FZ)?(DZ|RA|SN|SG|IC|PL|GR|GS|UP|FG|BR|SA|DU|HZ|FU|VA|SQ|PO|FC|SS|DS)\b/g); if(wx)out.push(['Fenômenos',wx.join(' ')]);
+    const t=raw.trim().toUpperCase().replace(/\s+/g,' '), out=[];
+    const add=(k,v)=>{if(v)out.push([k,v]);};
+    let m=t.match(/\b(\d{3}|VRB)(\d{2,3})(G\d{2,3})?KT\b/);
+    if(m)add('Vento',`${m[1]==='VRB'?'Variável':m[1]+'°'} · ${m[2]} kt${m[3]?' · rajadas '+m[3].slice(1)+' kt':''}`);
+    m=t.match(/\b(\d{3})V(\d{3})\b/);if(m)add('Variação direcional',`${m[1]}° a ${m[2]}°`);
+    if(/\bCAVOK\b/.test(t))add('Condições gerais','CAVOK');
+    else {m=t.match(/\b(9999|\d{4})\b/);if(m)add('Visibilidade',m[1]==='9999'?'10 km ou mais':m[1]+' m');}
+    m=t.match(/\b(M?\d{2})\/(M?\d{2}|\/\/)\b/);
+    if(m){add('Temperatura',m[1].replace('M','−')+' °C');if(m[2]!=='//')add('Ponto de orvalho',m[2].replace('M','−')+' °C');}
+    m=t.match(/\bQ(\d{4})\b/);if(m)add('QNH',m[1]+' hPa');
+    m=t.match(/\bA(\d{4})\b/);if(m)add('Altímetro',(Number(m[1])/100).toFixed(2)+' inHg');
+    const clouds=t.match(/\b(FEW|SCT|BKN|OVC|VV)\d{3}(CB|TCU)?\b/g);
+    if(clouds)add('Nuvens',clouds.map(x=>`${x.slice(0,3)} · ${Number(x.slice(3,6))*100} ft${x.endsWith('CB')?' · CB':x.endsWith('TCU')?' · TCU':''}`).join('; '));
+    const wx=t.match(/\b(?:\+|-|VC)?(?:MI|PR|BC|DR|BL|SH|TS|FZ)?(?:DZ|RA|SN|SG|IC|PL|GR|GS|UP|FG|BR|SA|DU|HZ|FU|VA|SQ|PO|FC|SS|DS)\b/g);
+    if(wx)add('Fenômenos meteorológicos',wx.join(' '));
+    m=t.match(/\bR\d{2}[LCR]?\/[^\s]+/g);if(m)add('Condição da pista',m.join(' · '));
     return out;
   }
   function decodeTAF(raw){
-    const lines=raw.trim().toUpperCase().split(/\s+(?=(?:FM\d{6}|BECMG|TEMPO|PROB\d{2}|\d{4}\/\d{4})\b)/g).filter(Boolean);
-    return lines.length>1?lines:[];
+    const tokens=raw.trim().toUpperCase().split(/\s+/); if(!tokens.length)return [];
+    const groups=[]; let current=[];
+    const marker=/^(?:FM\d{6}|BECMG|TEMPO|PROB\d{2}|PROB\d{2}\s+TEMPO)$/;
+    tokens.forEach(token=>{if(marker.test(token)&&current.length){groups.push(current.join(' '));current=[token];}else current.push(token);});
+    if(current.length)groups.push(current.join(' ')); return groups;
   }
   function renderWeather(doc, kind){
     const nodes=records(doc); const textNodes=nodes.flatMap(n=>leafEntries(n)).filter(x=>/^(metar|taf|raw|message|msg|text)$/i.test(x.key));
@@ -84,7 +104,7 @@
     let html='';
     if(raw){html+=`<section class="ais-highlight"><div class="ais-kicker">${kind} OFICIAL · TEXTO RECEBIDO</div><div class="ais-rawline">${escapeHTML(raw)}</div></section>`;
       if(kind==='METAR'){const decoded=decodeMetar(raw);if(decoded.length)html+=`<div class="ais-grid">${decoded.map(([k,v])=>`<article class="ais-field"><span>${escapeHTML(k)}</span><strong>${escapeHTML(v)}</strong></article>`).join('')}</div>`;}
-      if(kind==='TAF'){const groups=decodeTAF(raw);if(groups.length)html+=`<h4>Grupos da previsão</h4><div class="ais-list">${groups.map((g,i)=>`<div class="ais-item"><b>Grupo ${i+1}</b><p>${escapeHTML(g)}</p></div>`).join('')}</div>`;}
+      if(kind==='TAF'){const groups=decodeTAF(raw);if(groups.length)html+=`<h4>Grupos e períodos da previsão</h4><div class="ais-list">${groups.map((g,i)=>`<div class="ais-item"><b>${i===0?'Identificação e validade':'Grupo '+i}</b><p>${escapeHTML(g)}</p></div>`).join('')}</div><p class="muted">Os grupos são separados para facilitar a leitura. Confirme a interpretação meteorológica e a validade no produto oficial.</p>`;}
     }
     if(!html) html=renderGeneric(doc,kind);
     return html;
@@ -99,11 +119,29 @@
     }).join('');
     return html||`<div class="ais-empty">A resposta foi recebida, mas os campos não puderam ser organizados. Consulte o XML original abaixo.</div>`;
   }
+  function renderCharts(doc){
+    const nodes=records(doc);
+    if(!nodes.length) return '<div class="ais-empty">Nenhuma carta identificada na resposta. Confira os filtros e a publicação oficial.</div>';
+    const cards=nodes.map((node,i)=>{
+      const entries=leafEntries(node); const vals={}; entries.forEach(e=>{vals[String(e.key).toLowerCase()] = e.value});
+      const title=vals.nome||vals.name||vals.arquivo||`Carta ${i+1}`;
+      const code=vals.icaocode||vals.icao||'';
+      const species=vals.especie||''; const kind=vals.tipo_descr||vals.tipo||'';
+      const date=vals.dt||vals.dtpublic||''; const amendment=vals.amdt||'';
+      const href=vals.link||vals.pdf||'';
+      let link=''; try{const u=new URL(href);if(['aisweb.decea.mil.br','api.decea.mil.br','ais.decea.mil.br','aisweb.decea.gov.br'].includes(u.hostname) && ['https:','http:'].includes(u.protocol))link=`<p><a class="btn secondary chart-link" href="${escapeHTML(u.href)}" target="_blank" rel="noopener">Abrir carta oficial em PDF</a></p>`;}catch(_){}
+      return `<section class="ais-record"><h3>${escapeHTML(title)}</h3><div class="ais-grid">${[['Indicativo ICAO',code],['Espécie',species],['Tipo',kind],['Ciclo / efetivação',date],['Emenda',amendment]].filter(x=>x[1]).map(([k,v])=>`<article class="ais-field"><span>${escapeHTML(k)}</span><strong>${escapeHTML(v)}</strong></article>`).join('')}</div>${link}</section>`;
+    }).join('');
+    return cards||'<div class="ais-empty">A resposta não trouxe cartas para os filtros informados.</div>';
+  }
   function renderResult(doc,kind,raw){
     const meta=getMeta(doc); let html='';
     if(kind==='METAR'||kind==='TAF') html=renderWeather(doc,kind);
+    else if(kind==='CARTAS') html=renderCharts(doc);
     else html=renderGeneric(doc,kind);
-    const metaHtml=Object.keys(meta).length?`<div class="ais-meta">${Object.entries(meta).map(([k,v])=>`<span>${escapeHTML(labelFor(k))}: ${escapeHTML(v)}</span>`).join('')}</div>`:'';
+    const receivedAt=new Date().toLocaleString('pt-BR',{timeZone:'UTC'})+' UTC';
+    const metaPairs=[...Object.entries(meta),['Fonte','DECEA / AISWEB'],['Recebido em',receivedAt]];
+    const metaHtml=`<div class="ais-meta">${metaPairs.map(([k,v])=>`<span><b>${escapeHTML(labelFor(k))}:</b> ${escapeHTML(v)}</span>`).join('')}</div>`;
     return `${html}${metaHtml}<details class="ais-xml"><summary>Ver resposta XML original (auditoria)</summary><pre>${escapeHTML(raw)}</pre></details>`;
   }
   async function query(area,params,output,status,label,kind){
@@ -113,8 +151,12 @@
       const response=await fetch('/api/aisweb?'+qs.toString(),{method:'GET',cache:'no-store',headers:{Accept:'application/xml, text/xml, application/json'}});
       const body=await response.text();
       if(!response.ok){let message=body;try{const parsed=JSON.parse(body);message=parsed.error||body}catch(_){}throw new Error(message.slice(0,700)||`HTTP ${response.status}`)}
-      const doc=parseXML(body); output.innerHTML=renderResult(doc,kind,body);
-      status.textContent=`${label}: resposta recebida. Confirme emissão, validade e dados operacionais nas fontes oficiais.`;
+      let doc;
+      if(/json/i.test(response.headers.get('content-type')||'') || /^[\[{]/.test(body.trim())) {
+        const data=JSON.parse(body); doc=new DOMParser().parseFromString(`<response><record>${escapeHTML(JSON.stringify(data))}</record></response>`,'application/xml');
+      } else doc=parseXML(body);
+      output.innerHTML=renderResult(doc,kind,body);
+      status.textContent=`${label}: resposta recebida e organizada. Confirme validade e condições operacionais na publicação oficial vigente.`;
     }catch(error){output.innerHTML=`<div class="ais-empty ais-error"><strong>Não foi possível interpretar a consulta.</strong><p>${escapeHTML(error.message)}</p><p>Falha ou resposta vazia não significa ausência de informação aeronáutica.</p></div>`;status.textContent=`Consulta ${label} não concluída.`}
   }
   function addQueryButton(anchorId,buttonId,label,outputId,build){
@@ -129,6 +171,12 @@
     addQueryButton('saveTaf','ivaoFetchTaf','Consultar TAF oficial (AISWEB)','ivaoTafOutput',()=>{const code=($('tafStation')?.value||'').trim().toUpperCase();if(!validICAO(code)){alert('Informe um indicativo ICAO válido com quatro caracteres.');return null}return{area:'met',params:{IcaoCode:code,type:'taf'},label:`TAF ${code}`,kind:'TAF'}});
     addQueryButton('openNotam','ivaoFetchNotam','Consultar NOTAM oficial (AISWEB)','ivaoNotamOutput',()=>{const code=($('notamQuery')?.value||'').trim().toUpperCase();if(!validICAO(code)){alert('Informe um indicativo ICAO de quatro caracteres.');return null}return{area:'notam',params:{IcaoCode:code},label:`NOTAM ${code}`,kind:'NOTAM'}});
     addQueryButton('saveAirport','ivaoFetchRotaer','Consultar ROTAER oficial (AISWEB)','ivaoRotaerOutput',()=>{const code=($('adicao')?.value||'').trim().toUpperCase();if(!validICAO(code)){alert('Informe um código ICAO de quatro caracteres no campo de aeródromo.');return null}return{area:'rotaer',params:{aero:code},label:`ROTAER ${code}`,kind:'ROTAER'}});
+    const speciesSelect=$('chartSpecies'),typeSelect=$('chartType');
+    const chartTypes={IFR:['ADC','AOC','ARC','ATCSMAC','GMC','IAC','LC','OTR','PATC','PDC','SID','STAR','VAC'],VFR:['CAP','CIAP','CINAV','CNAV','CV','REA','REAST','REH','REUL','WAC'],ROTA:['ENRC']};
+    const refreshChartTypes=()=>{if(!speciesSelect||!typeSelect)return;typeSelect.innerHTML='<option value="">Selecione o tipo</option>'+chartTypes[speciesSelect.value].map(v=>`<option value="${v}">${v}</option>`).join('')};
+    if(speciesSelect&&typeSelect){refreshChartTypes();speciesSelect.addEventListener('change',refreshChartTypes)}
+    const charts=$('ivaoFetchCharts');
+    if(charts && !charts.dataset.bound){charts.dataset.bound='1';charts.addEventListener('click',async()=>{const species=(speciesSelect?.value||'IFR').toUpperCase();const type=(typeSelect?.value||'').trim().toUpperCase();const code=($('chartIcao')?.value||'').trim().toUpperCase();if(!type){alert('Selecione o tipo de carta.');return}if(code&&!validICAO(code)){alert('O indicativo ICAO deve conter quatro caracteres.');return}const params={especie:species,tipo:type};if(code)params.icaoCode=code;charts.disabled=true;try{await query('cartas',params,$('ivaoChartsOutput'),$('ivaoChartsStatus'),'Cartas aeronáuticas','CARTAS')}finally{charts.disabled=false}})}
     const home=$('#inicio')||document.querySelector('main')||document.body;
     if(!$('#ivaoAiswebHealth')){const box=document.createElement('p');box.id='ivaoAiswebHealth';box.className='notice';box.textContent='Verificando configuração AISWEB…';home.appendChild(box);fetch('/api/health',{cache:'no-store'}).then(r=>r.json()).then(d=>{box.textContent=`AISWEB: API Key ${d.credentials.apiKeyConfigured?'presente':'ausente'} · API Pass ${d.credentials.apiPassConfigured?'presente':'ausente'} · autenticação não testada`}).catch(()=>{box.textContent='Diagnóstico AISWEB indisponível.'})}
   }
