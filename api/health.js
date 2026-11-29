@@ -1,20 +1,18 @@
-'use strict';
-
-module.exports = async function handler(req, res) {
-  res.setHeader('Cache-Control', 'no-store, max-age=0');
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+// Diagnóstico seguro: informa somente se as variáveis existem; nunca revela seus valores.
+module.exports = function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
-    return res.status(405).json({ error: 'Método não permitido.' });
+    return res.status(405).json({ ok: false, error: 'Método não permitido.' });
   }
+  const key = Boolean(process.env.AISWEB_API_KEY);
+  const pass = Boolean(process.env.AISWEB_API_PASS);
   return res.status(200).json({
-    service: 'IVÃO NAVEG · AISWEB proxy',
-    configured: Boolean(process.env.AISWEB_API_KEY && process.env.AISWEB_API_PASS),
-    credentials: {
-      apiKeyConfigured: Boolean(process.env.AISWEB_API_KEY),
-      apiPassConfigured: Boolean(process.env.AISWEB_API_PASS)
-    },
+    service: 'IVÃO NAVEG — AISWEB/DECEA',
+    credentials: { apiKeyConfigured: key, apiPassConfigured: pass, bothConfigured: key && pass },
+    enabledAreas: ['rotaer', 'met', 'notam'],
     authenticationTested: false,
-    checkedAt: new Date().toISOString()
+    note: 'A presença das variáveis não comprova autenticação. É necessária uma consulta real autorizada.'
   });
 };
