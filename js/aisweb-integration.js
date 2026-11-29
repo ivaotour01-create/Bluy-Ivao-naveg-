@@ -184,79 +184,101 @@
     // correspondente, sem simular retorno oficial quando o módulo é apenas local.
     function addModuleActions(){
       const modules=[
-        ['inicio','Consultar status do aplicativo'],
-        ['planejamento','Consultar / executar planejamento'],
-        ['meteorologia','Consultar METAR e TAF'],
-        ['notam','Consultar NOTAM'],
-        ['aerodromos','Consultar aeródromo (ROTAER)'],
-        ['diario','Consultar diário de bordo'],
-        ['ferramentas','Consultar distância / conversão'],
-        ['cartas','Consultar cartas aeronáuticas'],
-        ['mapas','Consultar mapa / relevo'],
-        ['navegacao','Consultar navegação'],
+        ['inicio','Verificar conexão e configuração AISWEB'],
+        ['planejamento','Executar cálculo do planejamento'],
+        ['meteorologia','Consultar METAR e TAF no AISWEB'],
+        ['notam','Consultar NOTAM no AISWEB'],
+        ['aerodromos','Consultar aeródromo no ROTAER / AISWEB'],
+        ['diario','Pesquisar registros locais do diário'],
+        ['ferramentas','Calcular distância ou converter unidade'],
+        ['cartas','Consultar cartas no AISWEB'],
+        ['mapas','Abrir mapa geográfico da posição / rota'],
+        ['navegacao','Consultar ROTAER e calcular trecho ICAO'],
         ['proa','Calcular proa verdadeira']
       ];
       modules.forEach(([tabId,label])=>{
         const section=$(tabId), title=section?.querySelector('.section-title');
         if(!section||!title)return;
         let button=$('ivaoModuleAction_'+tabId);
-        if(!button){
-          button=document.createElement('button');button.type='button';button.id='ivaoModuleAction_'+tabId;button.className='btn secondary module-query-button';
-          button.textContent=label;title.insertAdjacentElement('afterend',button);
-        }
+        if(!button){button=document.createElement('button');button.type='button';button.id='ivaoModuleAction_'+tabId;button.className='btn secondary module-query-button';button.textContent=label;title.insertAdjacentElement('afterend',button);}
+        else button.textContent=label;
         let status=$(button.id+'_status');
-        if(!status){status=document.createElement('p');status.id=button.id+'_status';status.className='ais-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');button.insertAdjacentElement('afterend',status)}
+        if(!status){status=document.createElement('p');status.id=button.id+'_status';status.className='ais-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');button.insertAdjacentElement('afterend',status);}
         if(button.dataset.bound==='1')return;
         button.dataset.bound='1';
         button.addEventListener('click',async()=>{
           const click=id=>{const el=$(id);if(el){el.click();return true}return false};
-          status.textContent='';
-          switch(tabId){
-            case 'inicio':
-              try{const r=await fetch('/api/health',{cache:'no-store'});const d=await r.json();status.textContent=`Diagnóstico: API Key ${d.credentials?.apiKeyConfigured?'configurada':'ausente'} · API Pass ${d.credentials?.apiPassConfigured?'configurada':'ausente'}. A autenticação AISWEB ainda precisa ser confirmada por uma consulta real.`}
-              catch(_){status.textContent='Não foi possível obter o diagnóstico da API. Verifique a publicação e a conexão.'}
-              break;
-            case 'planejamento':
-              if(click('simulate'))status.textContent='Simulação do planejamento executada. Confira o resultado no quadro Resumo da rota.';
-              else status.textContent='Adicione pelo menos dois pontos no módulo Planejamento para calcular a rota.';
-              break;
-            case 'meteorologia':{
-              const m=($('metarStation')?.value||'').trim(),t=($('tafStation')?.value||'').trim();let n=0;
-              if(m&&click('ivaoFetchMetar'))n++;if(t&&click('ivaoFetchTaf'))n++;
-              status.textContent=n?`Consulta(s) METAR/TAF iniciada(s): ${n}. Veja os resultados abaixo de cada campo.`:'Informe o código ICAO no campo METAR e/ou TAF para iniciar a consulta oficial.';
-              break;}
-            case 'notam':
-              status.textContent=click('ivaoFetchNotam')?'Consulta NOTAM AISWEB iniciada. Veja o resultado no quadro abaixo.':'Informe um código ICAO de quatro caracteres para consultar NOTAM.';
-              break;
-            case 'aerodromos':
-              status.textContent=click('ivaoFetchRotaer')?'Consulta ROTAER AISWEB iniciada. Veja o resultado abaixo do cadastro.':'Informe o código ICAO no campo de aeródromo para consultar ROTAER.';
-              break;
-            case 'diario':{
-              const list=$('logList');const count=list?Array.from(list.children).filter(x=>!x.classList.contains('empty')).length:0;
-              status.textContent=`Consulta local concluída: ${count} registro(s) exibido(s) na lista abaixo. Esses dados ficam neste aparelho e não são registros oficiais.`;
-              break;}
-            case 'ferramentas':
-              if(['lat1','lon1','lat2','lon2'].every(id=>$(id)?.value.trim()!=='')) {click('calcDistance');status.textContent='Cálculo de distância executado. Confira o resultado no módulo.'}
-              else if($('unitValue')?.value.trim()!==''){click('convertUnit');status.textContent='Conversão de unidade executada. Confira o resultado no módulo.'}
-              else status.textContent='Preencha as quatro coordenadas para consultar a distância ou informe um valor para conversão.';
-              break;
-            case 'cartas':
-              if($('chartType')?.value) {click('ivaoFetchCharts');status.textContent='Consulta de cartas iniciada. Confira a resposta e a emenda informada pelo AISWEB.'}
-              else status.textContent='Selecione a espécie e o tipo de carta antes de consultar a base AISWEB.';
-              break;
-            case 'mapas':
-              if($('mapLat')?.value.trim()!==''&&$('mapLon')?.value.trim()!==''){click('showMap');status.textContent='Mapa centralizado nas coordenadas informadas. A camada é apenas referência geográfica/topográfica.'}
-              else if(click('mapRoute'))status.textContent='Solicitação de mapa da rota executada. Confira o mapa abaixo.';
-              else status.textContent='Informe latitude e longitude ou cadastre pontos no planejamento para exibir o mapa.';
-              break;
-            case 'navegacao':
-              if($('navOriginIcao')?.value.trim()&&$('navDestIcao')?.value.trim()){click('navIcaoPlan');status.textContent='Consulta ROTAER para origem e destino iniciada. Aguarde o resultado abaixo.'}
-              else {click('navRefresh');status.textContent='Sequência de navegação atualizada com os pontos locais cadastrados. Para consulta automática, informe os dois códigos ICAO.'}
-              break;
-            case 'proa':
-              click('calcTrueHeading');status.textContent='Cálculo executado quando os quatro campos de curso, vento e TAS estão válidos. Confira o resultado e as advertências abaixo.';
-              break;
-          }
+          const code=id=>($(id)?.value||'').trim().toUpperCase();
+          const set=(msg)=>{status.textContent=msg;};
+          button.disabled=true; set('');
+          try {
+            switch(tabId){
+              case 'inicio': {
+                set('Verificando a API do IVÃO NAVEG e a presença das credenciais AISWEB…');
+                const r=await fetch('/api/health',{cache:'no-store'});
+                const d=await r.json();
+                if(!r.ok) throw new Error(d.error||`HTTP ${r.status}`);
+                set(`Diagnóstico recebido: API Key ${d.credentials?.apiKeyConfigured?'configurada':'ausente'} · API Pass ${d.credentials?.apiPassConfigured?'configurada':'ausente'}. A autenticação só fica confirmada após uma consulta AISWEB bem-sucedida.`);
+                break;
+              }
+              case 'planejamento':
+                if(click('simulate')) set('Cálculo local executado. Confira o resumo e a distância estimada. Para consulta oficial por ICAO, use o módulo Navegação.');
+                else set('Adicione pelo menos dois pontos válidos no Planejamento para calcular a rota.');
+                break;
+              case 'meteorologia': {
+                const m=code('metarStation'), t=code('tafStation');
+                if(!m&&!t){set('Informe o código ICAO no campo METAR e/ou TAF.');break;}
+                const jobs=[];
+                if(m){if(!validICAO(m)){set('O código do METAR deve ter quatro caracteres ICAO.');break;}jobs.push(query('met',{IcaoCode:m,type:'metar'},$('ivaoMetarOutput'),$('ivaoFetchMetarStatus'),`METAR ${m}`,'METAR'));}
+                if(t){if(!validICAO(t)){set('O código do TAF deve ter quatro caracteres ICAO.');break;}jobs.push(query('met',{IcaoCode:t,type:'taf'},$('ivaoTafOutput'),$('ivaoFetchTafStatus'),`TAF ${t}`,'TAF'));}
+                set('Consulta AISWEB concluída. Confira os resultados individuais e a validade das mensagens.');
+                await Promise.all(jobs);
+                break;
+              }
+              case 'notam': {
+                const c=code('notamQuery'); if(!validICAO(c)){set('Informe um código ICAO válido de quatro caracteres no campo NOTAM.');break;}
+                await query('notam',{IcaoCode:c},$('ivaoNotamOutput'),$('ivaoFetchNotamStatus'),`NOTAM ${c}`,'NOTAM');
+                set($('ivaoFetchNotamStatus')?.textContent||'Consulta NOTAM finalizada.'); break;
+              }
+              case 'aerodromos': {
+                const c=code('adicao'); if(!validICAO(c)){set('Informe um código ICAO válido de quatro caracteres no campo de aeródromo.');break;}
+                await query('rotaer',{aero:c},$('ivaoRotaerOutput'),$('ivaoFetchRotaerStatus'),`ROTAER ${c}`,'ROTAER');
+                set($('ivaoFetchRotaerStatus')?.textContent||'Consulta ROTAER finalizada.'); break;
+              }
+              case 'diario': {
+                const list=$('logList'); const items=list?Array.from(list.children).filter(x=>!x.classList.contains('empty')):[];
+                set(`Pesquisa local concluída: ${items.length} registro(s) encontrado(s) no diário deste aparelho. Esses registros não são consultados no DECEA nem constituem documento oficial.`);
+                break;
+              }
+              case 'ferramentas':
+                if(['lat1','lon1','lat2','lon2'].every(id=>$(id)?.value.trim()!=='')){click('calcDistance');set($('distanceResult')?.textContent&&$('distanceResult').textContent!=='—'?'Cálculo de distância executado. Resultado exibido em NM.':'Confira as coordenadas informadas.');}
+                else if($('unitValue')?.value.trim()!==''){click('convertUnit');set('Conversão executada. Confira o resultado e a unidade no módulo.');}
+                else set('Informe as quatro coordenadas para calcular a distância ou um valor para converter.');
+                break;
+              case 'cartas': {
+                const species=( $('chartSpecies')?.value||'IFR').toUpperCase(), type=($('chartType')?.value||'').trim().toUpperCase(), c=code('chartIcao');
+                if(!type){set('Selecione a espécie e o tipo da carta antes de consultar.');break;}
+                if(c&&!validICAO(c)){set('O código ICAO deve conter quatro caracteres.');break;}
+                const params={especie:species,tipo:type}; if(c)params.icaoCode=c;
+                await query('cartas',params,$('ivaoChartsOutput'),$('ivaoChartsStatus'),'Cartas aeronáuticas','CARTAS');
+                set($('ivaoChartsStatus')?.textContent||'Consulta de cartas finalizada.'); break;
+              }
+              case 'mapas':
+                if($('mapLat')?.value.trim()!==''&&$('mapLon')?.value.trim()!==''){click('showMap');set($('mapStatus')?.textContent||'Mapa aberto para as coordenadas informadas.');}
+                else if(click('mapRoute'))set($('mapStatus')?.textContent||'Mapa da rota aberto.');
+                else set('Informe latitude e longitude ou cadastre pontos no Planejamento para abrir o mapa.');
+                break;
+              case 'navegacao':
+                if(validICAO(code('navOriginIcao'))&&validICAO(code('navDestIcao'))){click('navIcaoPlan');set('Consulta real ao ROTAER/AISWEB iniciada para origem e destino. Acompanhe o status e o resultado no quadro “Consultar aeródromos e planejar”.');}
+                else set('Informe os códigos ICAO de origem e destino para consultar os dois aeródromos no ROTAER.');
+                break;
+              case 'proa':
+                click('calcTrueHeading');
+                set($('headingStatus')?.textContent||'Cálculo local de proa executado. Confira os campos e o resultado.');
+                break;
+            }
+          } catch(error) { set(`A operação não foi concluída: ${error.message||error}`); }
+          finally { button.disabled=false; }
         });
       });
     }
